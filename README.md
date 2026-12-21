@@ -18,6 +18,8 @@ Detalhes e justificativas em [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Setup
 
+Para executar no simulador de iPhone em um Mac com Apple Silicon, siga o [guia de configuração para macOS](SETUP-MAC.md).
+
 Pré-requisito: [Node.js LTS](https://nodejs.org) (≥ 20).
 
 ```bash

@@ -6,6 +6,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ### Adicionado
 
+- Suporte ao ciclo de vida UIScene no Xcode 27 e ao simulador iOS em Macs com Apple Silicon. O [guia para Mac](SETUP-MAC.md) explica como alternar entre o simulador sem OCR e o iPhone físico com OCR.
+
 - Estrutura inicial do projeto: Expo SDK 54 + TypeScript + Expo Router.
 - Banco SQLite local (`expo-sqlite`) com runner de migrations (`PRAGMA user_version`) e schema v1: `accounts`, `tags`, `transactions`, `installment_purchases`, `goals`, `ai_insights_cache`.
 - Aba **Rotação**: saldo líquido do período (30 dias), lista de entradas/saídas e registro de transações com tags livres.

@@ -11,6 +11,7 @@ import React, { useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
+  NativeModules,
   Platform,
   ScrollView,
   Text,
@@ -21,7 +22,8 @@ import { ActivityIndicator, Button, TextInput } from 'react-native-paper';
 import { fetchExtractStatementPdf } from '../../src/services/aiService';
 import { useThemeColors } from '../../src/theme/colors';
 
-const ocrAvailable = Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
+const ocrAvailable = Constants.executionEnvironment !== ExecutionEnvironment.StoreClient &&
+  Boolean(NativeModules.TextRecognition);
 const TextRecognition: typeof import('@react-native-ml-kit/text-recognition').default | null =
   ocrAvailable ? require('@react-native-ml-kit/text-recognition').default : null;
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
@@ -246,8 +248,7 @@ export default function ImportOCRScreen() {
           <View className="flex-row gap-3 rounded-2xl border border-border bg-surface p-4">
             <MaterialCommunityIcons name="shield-lock-outline" size={21} color={themeColors.accent} />
             <Text className="flex-1 text-sm leading-5 text-muted">
-              No Expo Go, use PDF ou cole o texto. A leitura local de fotos fica disponível no app
-              instalado.
+              A leitura de fotos está indisponível nesta versão. Use um PDF ou cole o texto.
             </Text>
           </View>
         )}
