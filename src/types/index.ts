@@ -15,17 +15,6 @@ export type TransactionType = 'income' | 'expense';
 export type AiInsightKind = 'general_tip' | 'goal_plan';
 
 /**
- * Carteira/conta que o usuário mantém (ex: "Carteira", "Conta corrente").
- */
-export interface Account {
-  /** UUID gerado no client (expo-crypto). */
-  id: string;
-  name: string;
-  /** Unix timestamp em segundos. */
-  created_at: number;
-}
-
-/**
  * Categoria livre criada pelo usuário (ex: "mercado", "lazer").
  */
 export interface Tag {
@@ -44,7 +33,6 @@ export interface Tag {
  */
 export interface Transaction {
   id: string;
-  account_id: string;
   tag_id: string | null;
   /** Valor absoluto em centavos; o sinal é dado por `type`. */
   amount_cents: number;
@@ -54,11 +42,19 @@ export interface Transaction {
   occurred_at: number;
   /** Unix timestamp (segundos) da criação do registro. */
   created_at: number;
+  /**
+   * Assinatura que originou esta cobrança, quando houver. É o que permite
+   * saber que a assinatura do mês já foi lançada — ver ADR-0008.
+   */
+  recurring_id?: string | null;
 }
 
 /**
  * Compra parcelada — entidade própria, não N linhas em `transactions`,
  * porque a projeção de "quanto falta pagar" exige o total e a posição atual.
+ *
+ * A parcela atual **não** é um campo: deriva de `first_due_date` + hoje, via
+ * `currentInstallmentFor` (src/utils/money.ts). Ver docs/DATA_MODEL.md.
  */
 export interface InstallmentPurchase {
   id: string;
@@ -69,8 +65,6 @@ export interface InstallmentPurchase {
   total_amount_cents: number;
   /** Total de parcelas. */
   installment_count: number;
-  /** Parcela atual, 1-indexed. */
-  current_installment: number;
   /** Unix timestamp (segundos) do vencimento da 1ª parcela. */
   first_due_date: number;
   created_at: number;
@@ -111,13 +105,19 @@ export interface ChatMessage {
 }
 
 /**
- * Orçamento mensal por tag.
+ * Limite mensal de gasto de uma tag, vigente a partir de uma competência.
+ *
+ * Há uma linha por versão do limite: alterar o valor num mês novo cria outra
+ * linha em vez de sobrescrever, para que meses passados continuem avaliados
+ * contra o limite que valia à época. Ver docs/DATA_MODEL.md.
  */
 export interface Budget {
   id: string;
   tag_id: string;
   limit_cents: number;
   created_at: number;
+  /** Unix timestamp (segundos) do 1º dia do mês em que este limite passou a valer. */
+  effective_from: number;
 }
 
 /**

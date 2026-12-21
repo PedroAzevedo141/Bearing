@@ -10,7 +10,18 @@
  * - Toda migration nova ganha entrada no CHANGELOG.md e, se mudar o modelo,
  *   atualização em docs/DATA_MODEL.md.
  */
-import { SCHEMA_V1, SCHEMA_V2_CONSTRAINTS, SCHEMA_V3_CHAT, SCHEMA_V4_BUDGETS, SCHEMA_V5_RECURRING } from '../schema';
+import {
+  SCHEMA_V1,
+  SCHEMA_V2_CONSTRAINTS,
+  SCHEMA_V3_CHAT,
+  SCHEMA_V4_BUDGETS,
+  SCHEMA_V5_RECURRING,
+  SCHEMA_V6_DERIVED_INSTALLMENT,
+  SCHEMA_V7_RECURRING_LINK,
+  SCHEMA_V8_BUDGET_HISTORY,
+  SCHEMA_V9_DROP_ACCOUNTS,
+  SCHEMA_V10_SETTINGS,
+} from '../schema';
 
 /** Uma mudança de schema aplicável de forma idempotente e ordenada. */
 export interface Migration {
@@ -29,4 +40,9 @@ export const MIGRATIONS: Migration[] = [
   { version: 3, name: 'add-chat', statements: SCHEMA_V3_CHAT },
   { version: 4, name: 'add-budgets', statements: SCHEMA_V4_BUDGETS },
   { version: 5, name: 'add-recurring', statements: SCHEMA_V5_RECURRING },
+  { version: 6, name: 'derive-current-installment', statements: SCHEMA_V6_DERIVED_INSTALLMENT },
+  { version: 7, name: 'link-transaction-to-recurring', statements: SCHEMA_V7_RECURRING_LINK },
+  { version: 8, name: 'budget-effective-from', statements: SCHEMA_V8_BUDGET_HISTORY },
+  { version: 9, name: 'drop-accounts', statements: SCHEMA_V9_DROP_ACCOUNTS },
+  { version: 10, name: 'add-settings', statements: SCHEMA_V10_SETTINGS },
 ];
