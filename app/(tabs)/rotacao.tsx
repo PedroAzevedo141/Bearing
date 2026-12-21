@@ -25,12 +25,58 @@ import { TransactionListItem } from '../../src/components/TransactionListItem';
 import { listTags } from '../../src/db/queries/tags';
 import { useBudgets } from '../../src/hooks/useBudgets';
 import { useInstallments } from '../../src/hooks/useInstallments';
+import { usePendingRecurring } from '../../src/hooks/useRecurring';
 import { useTransactions } from '../../src/hooks/useTransactions';
-import { colors } from '../../src/theme/colors';
+import { useThemeColors } from '../../src/theme/colors';
 import type { Tag, Transaction } from '../../src/types';
+import {
+  currentMonthRef,
+  formatMonthLabel,
+  isSameMonth,
+  shiftMonth,
+  type MonthRef,
+} from '../../src/utils/date';
 import { formatCents, installmentAmountCents, isInstallmentCompleted } from '../../src/utils/money';
 
-const PERIOD_DAYS = 30;
+interface MonthSwitcherProps {
+  month: MonthRef;
+  onChange: (month: MonthRef) => void;
+  /** Bloqueia o avanço além do mês corrente — não há dado no futuro. */
+  atCurrentMonth: boolean;
+}
+
+/** Navegação ‹ mês › do cabeçalho da Rotação. */
+function MonthSwitcher({ month, onChange, atCurrentMonth }: MonthSwitcherProps) {
+  const themeColors = useThemeColors();
+  return (
+    <View className="flex-row items-center gap-1 rounded-2xl border border-border bg-surface px-1 py-1">
+      <TouchableOpacity
+        className="h-9 w-9 items-center justify-center rounded-xl"
+        onPress={() => onChange(shiftMonth(month, -1))}
+        accessibilityRole="button"
+        accessibilityLabel="Mês anterior"
+      >
+        <MaterialCommunityIcons name="chevron-left" size={22} color={themeColors.ink} />
+      </TouchableOpacity>
+      <Text className="min-w-[76px] text-center text-sm font-bold capitalize text-ink">
+        {formatMonthLabel(month)}
+      </Text>
+      <TouchableOpacity
+        className="h-9 w-9 items-center justify-center rounded-xl"
+        onPress={() => onChange(shiftMonth(month, 1))}
+        disabled={atCurrentMonth}
+        accessibilityRole="button"
+        accessibilityLabel="Próximo mês"
+      >
+        <MaterialCommunityIcons
+          name="chevron-right"
+          size={22}
+          color={atCurrentMonth ? themeColors.muted : themeColors.ink}
+        />
+      </TouchableOpacity>
+    </View>
+  );
+}
 
 interface QuickActionProps {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -40,16 +86,17 @@ interface QuickActionProps {
 }
 
 function QuickAction({ icon, label, hint, onPress }: QuickActionProps) {
+  const themeColors = useThemeColors();
   return (
     <TouchableOpacity
-      className="min-w-0 flex-1 rounded-2xl border border-border bg-surface p-2.5"
+      className="min-w-0 flex-1 basis-[46%] rounded-2xl border border-border bg-surface p-2.5"
       onPress={onPress}
       activeOpacity={0.75}
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${hint}`}
     >
       <View className="mb-2.5 h-9 w-9 items-center justify-center rounded-xl bg-tint">
-        <MaterialCommunityIcons name={icon} size={19} color={colors.primary} />
+        <MaterialCommunityIcons name={icon} size={19} color={themeColors.primary} />
       </View>
       <Text
         className="text-sm font-bold text-ink"
@@ -67,10 +114,20 @@ function QuickAction({ icon, label, hint, onPress }: QuickActionProps) {
 }
 
 export default function RotacaoScreen() {
-  const { transactions, netFlowCents, addTransaction, editTransaction, removeTransaction } =
-    useTransactions(PERIOD_DAYS);
-  const { budgets } = useBudgets();
+  const themeColors = useThemeColors();
+  const [month, setMonth] = useState<MonthRef>(() => currentMonthRef());
+  const atCurrentMonth = isSameMonth(month, currentMonthRef());
+  const {
+    transactions,
+    netFlowCents,
+    previousNetFlowCents,
+    addTransaction,
+    editTransaction,
+    removeTransaction,
+  } = useTransactions(month);
+  const { budgets } = useBudgets(month);
   const { purchases } = useInstallments();
+  const { pending: pendingRecurring } = usePendingRecurring(month);
   const [tags, setTags] = useState<Tag[]>([]);
 
   // Compromisso mensal das parcelas ativas — derivado, nunca gravado como
@@ -91,6 +148,24 @@ export default function RotacaoScreen() {
   useEffect(() => {
     listTags().then(setTags);
   }, [transactions]);
+
+  // Comparação com o mês anterior. Fica null quando ainda não carregou ou
+  // quando o mês anterior não teve movimento — variação sobre zero não tem
+  // leitura honesta ("+∞%" não ajuda ninguém).
+  const monthComparison = useMemo(() => {
+    if (previousNetFlowCents === null || previousNetFlowCents === 0) {
+      return null;
+    }
+    const diff = netFlowCents - previousNetFlowCents;
+    if (diff === 0) {
+      return { improved: true, label: 'Igual ao mês anterior' };
+    }
+    const percent = Math.round((diff / Math.abs(previousNetFlowCents)) * 100);
+    return {
+      improved: diff > 0,
+      label: `${diff > 0 ? '+' : ''}${percent}% vs. mês anterior`,
+    };
+  }, [netFlowCents, previousNetFlowCents]);
 
   const tagNameById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
   const totals = useMemo(
@@ -123,17 +198,30 @@ export default function RotacaoScreen() {
       <ScreenHeader
         eyebrow="Seu dinheiro"
         title="Visão geral"
-        description={`Acompanhe o ritmo dos últimos ${PERIOD_DAYS} dias.`}
+        description="Acompanhe o ritmo mês a mês."
         icon="chart-areaspline"
+        trailing={
+          <MonthSwitcher month={month} onChange={setMonth} atCurrentMonth={atCurrentMonth} />
+        }
       />
 
-      <View className="mx-5 overflow-hidden rounded-3xl bg-ink p-5">
+      <View className="mx-5 overflow-hidden rounded-3xl bg-spotlight p-5">
         <View className="flex-row items-center justify-between">
-          <View>
-            <Text className="text-sm font-medium text-white/60">Saldo do período</Text>
+          <View className="flex-1">
+            <Text className="text-sm font-medium text-white/60">Saldo do mês</Text>
             <Text className="mt-1 text-3xl font-bold tracking-tight text-white">
               {formatCents(netFlowCents)}
             </Text>
+            {monthComparison ? (
+              <View className="mt-1.5 flex-row items-center gap-1">
+                <MaterialCommunityIcons
+                  name={monthComparison.improved ? 'trending-up' : 'trending-down'}
+                  size={15}
+                  color={monthComparison.improved ? themeColors.positive : themeColors.negative}
+                />
+                <Text className="text-xs text-white/60">{monthComparison.label}</Text>
+              </View>
+            ) : null}
           </View>
           <View className="h-11 w-11 items-center justify-center rounded-2xl bg-white/10">
             <MaterialCommunityIcons name="wallet-outline" size={23} color="#FFFFFF" />
@@ -158,7 +246,7 @@ export default function RotacaoScreen() {
               <MaterialCommunityIcons
                 name="credit-card-clock-outline"
                 size={21}
-                color={colors.primary}
+                color={themeColors.primary}
               />
             </View>
             <View>
@@ -172,7 +260,43 @@ export default function RotacaoScreen() {
         </View>
       ) : null}
 
-      <View className="mx-4 mt-4 flex-row gap-2">
+      {pendingRecurring.length > 0 ? (
+        <View className="mx-5 mt-4 rounded-3xl border border-border bg-surface p-4">
+          <View className="mb-3 flex-row items-center gap-3">
+            <View className="h-10 w-10 items-center justify-center rounded-2xl bg-tint">
+              <MaterialCommunityIcons name="bell-alert-outline" size={21} color={themeColors.accent} />
+            </View>
+            <View className="flex-1">
+              <Text className="text-sm font-bold text-ink">Assinaturas a confirmar</Text>
+              <Text className="text-xs text-muted">
+                Já venceram neste mês e ainda não entraram no saldo
+              </Text>
+            </View>
+          </View>
+          {pendingRecurring.map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              className="mb-2 flex-row items-center justify-between rounded-2xl bg-background px-3 py-2.5 last:mb-0"
+              onPress={() => router.push(`/assinaturas/confirm/${item.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`Confirmar ${item.name}`}
+            >
+              <View className="flex-1">
+                <Text className="text-sm font-semibold text-ink">{item.name}</Text>
+                <Text className="text-xs text-muted">Vence dia {item.day_of_month}</Text>
+              </View>
+              <Text className="mr-2 text-sm font-bold text-ink">
+                {formatCents(item.amount_cents)}
+              </Text>
+              <MaterialCommunityIcons name="chevron-right" size={20} color={themeColors.muted} />
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+
+      {/* Grade 2x2: com quatro atalhos, uma única linha deixaria os rótulos
+          ilegíveis em telas estreitas. */}
+      <View className="mx-4 mt-4 flex-row flex-wrap gap-2">
         <QuickAction
           icon="file-upload-outline"
           label="Extrato"
@@ -191,18 +315,26 @@ export default function RotacaoScreen() {
           hint="Recorrências"
           onPress={() => router.push('/assinaturas')}
         />
+        <QuickAction
+          icon="cog-outline"
+          label="Ajustes"
+          hint="Tema e backup"
+          onPress={() => router.push('/ajustes')}
+        />
       </View>
 
       {budgets.length > 0 ? (
         <View className="mx-5 mt-5 rounded-3xl border border-border bg-surface p-4">
           <View className="mb-3 flex-row items-center justify-between">
-            <Text className="text-base font-bold text-ink">Orçamento do mês</Text>
+            <Text className="text-base font-bold text-ink capitalize">
+              Orçamento de {formatMonthLabel(month)}
+            </Text>
             <Text className="text-xs font-semibold text-primary">{budgets.length} categorias</Text>
           </View>
           {budgets.map((budget) => {
             const progress = Math.min(budget.spentCents / budget.limit_cents, 1);
             const progressColor =
-              progress >= 0.9 ? colors.negative : budget.tagColor || colors.accent;
+              progress >= 0.9 ? themeColors.negative : budget.tagColor || themeColors.accent;
             return (
               <View key={budget.id} className="mb-3 last:mb-0">
                 <View className="mb-1.5 flex-row justify-between">
@@ -211,7 +343,7 @@ export default function RotacaoScreen() {
                     {formatCents(budget.spentCents)} de {formatCents(budget.limit_cents)}
                   </Text>
                 </View>
-                <View className="h-2 overflow-hidden rounded-full bg-slate-100">
+                <View className="h-2 overflow-hidden rounded-full bg-track">
                   <View
                     className="h-full rounded-full"
                     style={{ width: `${progress * 100}%`, backgroundColor: progressColor }}
@@ -284,7 +416,7 @@ export default function RotacaoScreen() {
               margin: 20,
               borderRadius: 24,
               overflow: 'hidden',
-              backgroundColor: colors.surface,
+              backgroundColor: themeColors.surface,
             }}
           >
             <View className="px-4 pt-4">
@@ -314,6 +446,10 @@ export default function RotacaoScreen() {
                 mode="create"
                 onSubmit={async (input) => {
                   await addTransaction(input);
+                  // A transação nasce com a data de hoje, então voltar para o
+                  // mês corrente evita o efeito de "salvei e não apareceu"
+                  // quando o usuário estava olhando um mês passado.
+                  setMonth(currentMonthRef());
                   closeForm();
                 }}
                 onCancel={closeForm}
